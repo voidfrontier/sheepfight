@@ -1,0 +1,10 @@
+{
+  "name": "Herd Havoc",
+  "short_name": "Herd Havoc",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#7bd36b",
+  "theme_color": "#7bd36b",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
