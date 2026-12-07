@@ -1,6 +1,6 @@
 {
   "name": "herd-havoc",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "description": "Herd Havoc — a chaotic lane-pushing barnyard battle for the browser.",

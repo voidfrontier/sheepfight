@@ -12,6 +12,8 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-07
+
 ### Added
 - Sharing a link now shows a colourful preview card with the critters mid-brawl (Open Graph and Twitter card).
   - id: Saat tautan dibagikan, sekarang muncul kartu pratinjau penuh warna berisi hewan yang sedang adu dorong (Open Graph dan Twitter card).
