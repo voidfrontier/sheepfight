@@ -12,6 +12,10 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Pick your own nickname! You get a funny random one to start, tap "Playing as" on the title screen (or open Settings) to change it, or roll the dice for a new one. Player 2 on the same screen gets their own name, and online rivals now see each other's names.
+  - id: Pilih nama panggilanmu sendiri! Kamu langsung dapat nama acak yang lucu, ketuk "Main sebagai" di layar judul (atau buka Pengaturan) untuk menggantinya, atau lempar dadu untuk nama baru. Pemain 2 di satu layar punya namanya sendiri, dan lawan online sekarang saling melihat nama masing-masing.
+
 ### Changed
 - Pop-ups like What's New and How to play now have a close button pinned to the top-right corner, so no more scrolling to the bottom. You can also close them with Esc or by tapping outside.
   - id: Pop-up seperti Yang Baru dan Cara main sekarang punya tombol tutup yang menempel di pojok kanan atas, jadi tidak perlu scroll ke bawah lagi. Bisa juga ditutup dengan Esc atau mengetuk di luar pop-up.

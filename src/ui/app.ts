@@ -31,6 +31,9 @@ import {
   Swords,
   Zap,
   Dumbbell,
+  Pencil,
+  Dices,
+  UserRound,
   type IconNode,
 } from 'lucide';
 import changelogMd from '../../CHANGELOG.md?raw';
@@ -42,6 +45,7 @@ import { UNIT_DEFS, UNIT_TYPES } from '../game/units';
 import type { ViewState } from '../game/view';
 import { getLang, setLang, t, unitText } from '../i18n';
 import { NetClient, cleanCode, randomCode } from '../net/online';
+import { NICK_MAX, getNickname, randomNickname, safeRemoteNickname, setNickname, type NickSlot } from '../nickname';
 import { drawCritter } from '../render/critters';
 import type { Renderer } from '../render/renderer';
 import { TEAM } from '../render/renderer';
@@ -70,6 +74,8 @@ export class App {
   private toastTimer = 0;
   private net: NetClient | null = null;
   private lastMode: Mode = 'bot';
+  /** Opponent nickname received before an online match starts. */
+  private remoteName: string | null = null;
   private lastLevel: BotLevel = 'normal';
   inMenu = true;
 
@@ -151,6 +157,7 @@ export class App {
           .map((c, i) => `<span class="w2" style="animation-delay:${0.4 + i * 0.1}s">${c}</span>`)
           .join('')}</h1>
         <p class="tagline">${t('tagline')}</p>
+        <button class="nick-chip" data-nick title="${t('nickname')}">${icon(UserRound)}<span>${t('playingAs')} <b>${esc(getNickname('p1', getLang()))}</b></span>${icon(Pencil)}</button>
         <div class="menu">
           <button class="btn big sun" data-bot>${icon(BotIcon)} ${t('vsBot')}</button>
           <button class="btn big pink" data-local>${icon(Users)} ${t('local2p')}</button>
@@ -166,6 +173,7 @@ export class App {
     this.on(el, '[data-how]', () => this.showHowTo());
     this.on(el, '[data-new]', () => this.showWhatsNew());
     this.on(el, '[data-settings]', () => this.showSettings(() => this.showTitle()));
+    this.on(el, '[data-nick]', () => this.showSettings(() => this.showTitle(), true));
     this.on(el, '[data-lang]', () => {
       setLang(getLang() === 'en' ? 'id' : 'en');
       this.toast(getLang() === 'en' ? 'English' : 'Bahasa Indonesia');
@@ -299,18 +307,66 @@ export class App {
     });
   }
 
-  private showSettings(onBack: () => void) {
+  private nickHtml() {
+    const field = (slot: NickSlot, label: string) => `
+      <label class="nick-field"><span>${label}</span>
+        <div class="nick-row">
+          <input data-nick-in="${slot}" maxlength="${NICK_MAX}" autocomplete="off" spellcheck="false" value="${esc(getNickname(slot, getLang()))}" />
+          <button class="btn ghost icon-btn" data-dice="${slot}" title="${t('nickRandom')}">${icon(Dices)}</button>
+        </div>
+        <small class="nick-msg" data-nick-msg="${slot}"></small>
+      </label>`;
+    return `<div class="nick-box"><h3>${icon(UserRound)} ${t('nickname')}</h3>${field('p1', t('nickP1'))}${field('p2', t('nickP2'))}</div>`;
+  }
+
+  private wireNick(el: HTMLElement) {
+    el.querySelectorAll<HTMLInputElement>('[data-nick-in]').forEach((input) => {
+      const slot = input.dataset.nickIn as NickSlot;
+      const msg = el.querySelector<HTMLElement>(`[data-nick-msg="${slot}"]`)!;
+      const save = (quiet = false) => {
+        const res = setNickname(slot, input.value);
+        msg.textContent = res.ok ? (quiet ? '' : t('nickSaved')) : res.reason === 'rude' ? t('nickRude') : t('nickEmpty');
+        msg.classList.toggle('bad', !res.ok);
+        if (res.ok && input.value !== res.name) input.value = res.name;
+        return res.ok;
+      };
+      input.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') input.blur();
+        if (e.key === 'Escape') {
+          input.value = getNickname(slot, getLang());
+          input.blur();
+        }
+      });
+      input.addEventListener('change', () => save());
+      el.querySelector(`[data-dice="${slot}"]`)?.addEventListener('click', () => {
+        audio.unlock();
+        audio.click();
+        input.value = randomNickname(Math.random, getLang());
+        save(true);
+      });
+    });
+  }
+
+  private showSettings(onBack: () => void, focusNick = false) {
     const el = h(`
       <div class="screen">
         <div class="panel" style="width:min(560px,94vw)">
           <h2>${icon(Settings)} ${t('settings')}</h2>
+          ${this.nickHtml()}
           ${this.settingsHtml()}
           <div class="row" style="margin-top:16px">${this.back()}</div>
         </div>
       </div>`);
+    this.wireNick(el);
     this.wireSettings(el, () => this.showSettings(onBack));
     this.on(el, '[data-back]', onBack);
     this.show(el);
+    if (focusNick) {
+      const input = el.querySelector<HTMLInputElement>('[data-nick-in="p1"]')!;
+      input.focus();
+      input.select();
+    }
   }
 
   // ---------- online ----------
@@ -386,7 +442,9 @@ export class App {
       if (m.t === 'error' && m.code === 'full' && attempt < 3) return void this.createRoom(attempt + 1);
       if (m.t === 'error') return this.showOnline(t('netError'));
       if (m.t === 'joined') status.innerHTML = `${icon(LoaderCircle, 'spin')} ${t('waiting')}`;
+      if (m.t === 'hello') this.remoteName = safeRemoteNickname(m.name, t('rival'));
       if (m.t === 'peer' && m.present) {
+        this.sendHello(net);
         net.send({ t: 'start', at: Date.now() });
         this.startMatch('host', net);
       }
@@ -423,6 +481,8 @@ export class App {
         this.closeNet();
         return this.showOnline(m.code === 'full' ? t('roomFull') : t('roomMissing'));
       }
+      if (m.t === 'joined') this.sendHello(net);
+      if (m.t === 'hello') this.remoteName = safeRemoteNickname(m.name, t('rival'));
       if (m.t === 'start') this.startMatch('guest', net);
     };
     net.onClose = () => this.netLost();
@@ -431,6 +491,10 @@ export class App {
     } catch {
       this.showOnline(t('netError'));
     }
+  }
+
+  private sendHello(net: NetClient) {
+    net.send({ t: 'hello', name: getNickname('p1', getLang()) });
   }
 
   private netLost() {
@@ -487,10 +551,20 @@ export class App {
     this.lastMode = mode;
     this.inMenu = false;
     this.clearUi();
+    const me = getNickname('p1', getLang());
+    const other = this.remoteName ?? undefined;
+    this.remoteName = null;
+    const names: Partial<Record<Mode, [string?, string?]>> = {
+      bot: [me, undefined],
+      local: [me, getNickname('p2', getLang())],
+      host: [me, other],
+      guest: [other, me],
+    };
     this.game = new Game(this.r, {
       mode,
       botLevel: this.lastLevel,
       net,
+      names: names[mode],
       onOver: (w, v) => this.showResults(w, v),
       onNetOther: (m) => {
         if (m.t === 'peer' && !m.present) {
@@ -564,7 +638,7 @@ export class App {
     const g = this.game;
     const anyLocal = g.labels.local[0] !== g.labels.local[1];
     const iWon = anyLocal ? g.labels.local[winner] : true;
-    const title = anyLocal ? (iWon ? t('youWin') : t('youLose')) : `${g.labels.names[winner]} ${t('wins')}`;
+    const title = anyLocal ? (iWon ? t('youWin') : t('youLose')) : `${esc(g.labels.names[winner])} ${t('wins')}`;
     const left: Side = this.r.leftSide;
     const right: Side = left === 0 ? 1 : 0;
     const el = h(`
@@ -572,7 +646,7 @@ export class App {
         <h1 class="big-title">${icon(Trophy)} ${title}</h1>
         <div class="panel" style="width:min(520px,94vw)">
           <div class="stat-grid">
-            <span></span><span class="hd" style="color:${TEAM[left]}">${g.labels.names[left]}</span><span class="hd" style="color:${TEAM[right]}">${g.labels.names[right]}</span>
+            <span></span><span class="hd" style="color:${TEAM[left]}">${esc(g.labels.names[left])}</span><span class="hd" style="color:${TEAM[right]}">${esc(g.labels.names[right])}</span>
             <span>HP</span><span>${v.players[left].hp}</span><span>${v.players[right].hp}</span>
             <span>${t('sent')}</span><span>${v.players[left].sent}</span><span>${v.players[right].sent}</span>
             <span>${t('breaks')}</span><span>${v.players[left].breaks}</span><span>${v.players[right].breaks}</span>
@@ -616,3 +690,6 @@ function toggleFullscreen() {
   }
 }
 
+function esc(s: string) {
+  return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}

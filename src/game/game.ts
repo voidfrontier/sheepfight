@@ -4,6 +4,7 @@
 import { audio } from '../audio/audio';
 import { t } from '../i18n';
 import type { NetClient, NetMsg } from '../net/online';
+import { safeRemoteNickname } from '../nickname';
 import { TEAM, FEET, type Labels, type Renderer } from '../render/renderer';
 import { Bot, type BotLevel } from './bot';
 import { FIELD_L, FIELD_R, LANES, Sim, laneY, dirOf, type Side, type SimEvent } from './sim';
@@ -19,6 +20,8 @@ export interface GameOpts {
   onOver?: (winner: Side, view: ViewState) => void;
   /** Network messages the match itself does not use (peer left, errors). */
   onNetOther?: (m: NetMsg) => void;
+  /** Player nicknames by side; the bot keeps its own label. */
+  names?: [string?, string?];
 }
 
 const BIG_WORDS = {
@@ -74,7 +77,7 @@ export class Game {
     const p1Keys = touchOnly ? null : ['1', '2', '3', '4'];
     const p2Keys = touchOnly ? null : ['7', '8', '9', '0'];
     this.labels = {
-      names: names[mode],
+      names: [opts.names?.[0] ?? names[mode][0], opts.names?.[1] ?? names[mode][1]],
       local: local[mode],
       keys: mode === 'local' ? [p1Keys, p2Keys] : mode === 'guest' ? [null, p1Keys] : mode === 'demo' ? [null, null] : [p1Keys, null],
     };
@@ -146,6 +149,12 @@ export class Game {
   // ---------------- network ----------------
   private wireNet(net: NetClient) {
     net.onMessage = (m) => {
+      if (m.t === 'hello') {
+        // The other player's nickname (cleaned; rude or empty names fall back).
+        const remote: Side = this.opts.mode === 'host' ? 1 : 0;
+        this.labels.names[remote] = safeRemoteNickname(m.name, t('rival'));
+        return;
+      }
       if (this.opts.mode === 'host') {
         if (m.t === 'play' && this.state === 'play' && this.sim) {
           if (this.sim.play(1, m.slot, m.lane)) this.r.popCard(1, m.slot);
