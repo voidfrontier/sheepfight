@@ -1,0 +1,541 @@
+// Menus, overlays and the glue between screens and matches.
+
+import {
+  createElement,
+  Bot as BotIcon,
+  Users,
+  Globe,
+  BookOpen,
+  Sparkles,
+  Settings,
+  Languages,
+  Maximize,
+  ArrowLeft,
+  Copy,
+  LoaderCircle,
+  Play,
+  Pause,
+  LogOut,
+  RotateCcw,
+  House,
+  Music,
+  Volume2,
+  Vibrate,
+  Smartphone,
+  Plus,
+  LogIn,
+  Trophy,
+  type IconNode,
+} from 'lucide';
+import changelogMd from '../../CHANGELOG.md?raw';
+import { audio } from '../audio/audio';
+import type { BotLevel } from '../game/bot';
+import { Game, type Mode } from '../game/game';
+import type { Side } from '../game/sim';
+import { UNIT_DEFS, UNIT_TYPES } from '../game/units';
+import type { ViewState } from '../game/view';
+import { getLang, setLang, t, unitText } from '../i18n';
+import { NetClient, cleanCode, randomCode } from '../net/online';
+import { drawCritter } from '../render/critters';
+import type { Renderer } from '../render/renderer';
+import { TEAM } from '../render/renderer';
+import { inlineMd, parseChangelog, sectionTitle, versionGt } from './whatsnew';
+
+const VERSION = __APP_VERSION__;
+const releases = parseChangelog(changelogMd);
+
+function icon(node: IconNode, cls = '') {
+  const el = createElement(node);
+  if (cls) el.setAttribute('class', cls);
+  return el.outerHTML;
+}
+
+function h(html: string): HTMLElement {
+  const d = document.createElement('div');
+  d.innerHTML = html.trim();
+  return d.firstElementChild as HTMLElement;
+}
+
+export class App {
+  game: Game;
+  private ui = document.getElementById('ui')!;
+  private hud = document.getElementById('hud')!;
+  private toastEl = document.getElementById('toast')!;
+  private toastTimer = 0;
+  private net: NetClient | null = null;
+  private lastMode: Mode = 'bot';
+  private lastLevel: BotLevel = 'normal';
+  inMenu = true;
+
+  constructor(private r: Renderer) {
+    this.game = new Game(r, { mode: 'demo' });
+    document.documentElement.lang = getLang();
+    document.body.insertAdjacentHTML('beforeend', `<div class="rotate-hint">${icon(Smartphone)}<div>${t('rotate')}</div><button class="btn sun" data-ok>${icon(Play)} ${t('play')}</button></div>`);
+    document.querySelector('.rotate-hint [data-ok]')!.addEventListener('click', () => document.body.classList.add('portrait-ok'));
+    const params = new URLSearchParams(location.search);
+    const room = params.get('room');
+    if (room) {
+      history.replaceState(null, '', location.pathname);
+      this.showJoin(cleanCode(room));
+    } else this.showTitle();
+  }
+
+  // ---------- helpers ----------
+  private show(el: HTMLElement) {
+    this.ui.innerHTML = '';
+    this.ui.appendChild(el);
+    el.querySelectorAll('button').forEach((b) => b.addEventListener('pointerdown', () => audio.click()));
+  }
+  private clearUi() {
+    this.ui.innerHTML = '';
+  }
+  toast(msg: string) {
+    this.toastEl.textContent = msg;
+    this.toastEl.classList.add('show');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), 2600);
+  }
+  private on(el: HTMLElement, sel: string, fn: () => void) {
+    el.querySelector(sel)?.addEventListener('click', fn);
+  }
+
+  private startDemo() {
+    this.inMenu = true;
+    this.hud.innerHTML = '';
+    this.game = new Game(this.r, { mode: 'demo' });
+    audio.playMusic('menu');
+  }
+
+  // ---------- title ----------
+  showTitle() {
+    if (!this.game.isDemo) this.startDemo();
+    this.inMenu = true;
+    const seen = localStorage.getItem('hh.seenVersion');
+    const isNew = !seen || versionGt(VERSION, seen);
+    const el = h(`
+      <div class="screen">
+        <div class="corner">
+          <button class="btn ghost icon-btn" data-lang title="${t('language')}">${icon(Languages)}</button>
+          <button class="btn ghost icon-btn" data-full title="Fullscreen">${icon(Maximize)}</button>
+        </div>
+        <h1 class="logo">${'HERD'.split('').map((c, i) => `<span style="animation-delay:${i * 0.1}s">${c}</span>`).join('')} <br>${'HAVOC'
+          .split('')
+          .map((c, i) => `<span class="w2" style="animation-delay:${0.4 + i * 0.1}s">${c}</span>`)
+          .join('')}</h1>
+        <p class="tagline">${t('tagline')}</p>
+        <div class="menu">
+          <button class="btn big sun" data-bot>${icon(BotIcon)} ${t('vsBot')}</button>
+          <button class="btn big pink" data-local>${icon(Users)} ${t('local2p')}</button>
+          <button class="btn big" data-online>${icon(Globe)} ${t('online')}</button>
+          <button class="btn big green" data-how>${icon(BookOpen)} ${t('howTo')}</button>
+          <button class="btn purple" data-new>${icon(Sparkles)} ${t('whatsNew')}${isNew ? `<span class="badge">${t('newBadge')}</span>` : ''}</button>
+          <button class="btn ghost" data-settings>${icon(Settings)} ${t('settings')}</button>
+        </div>
+        <p class="muted" style="color:#fff">v${VERSION}</p>
+      </div>`);
+    this.on(el, '[data-bot]', () => this.showBotLevels());
+    this.on(el, '[data-local]', () => this.startMatch('local'));
+    this.on(el, '[data-online]', () => this.showOnline());
+    this.on(el, '[data-how]', () => this.showHowTo());
+    this.on(el, '[data-new]', () => this.showWhatsNew());
+    this.on(el, '[data-settings]', () => this.showSettings(() => this.showTitle()));
+    this.on(el, '[data-lang]', () => {
+      setLang(getLang() === 'en' ? 'id' : 'en');
+      this.toast(getLang() === 'en' ? 'English' : 'Bahasa Indonesia');
+      this.showTitle();
+    });
+    this.on(el, '[data-full]', () => toggleFullscreen());
+    this.show(el);
+    // Pop What's New once when a returning player gets a new version.
+    if (seen && isNew && !sessionStorage.getItem('hh.autoNew')) {
+      sessionStorage.setItem('hh.autoNew', '1');
+      this.showWhatsNew();
+    }
+  }
+
+  private back() {
+    return `<button class="btn ghost" data-back>${icon(ArrowLeft)} ${t('back')}</button>`;
+  }
+
+  private showBotLevels() {
+    const el = h(`
+      <div class="screen">
+        <h2 class="logo" style="font-size:64px">${t('chooseLevel')}</h2>
+        <div class="menu one">
+          <button class="btn big green" data-l="easy">${t('easy')}</button>
+          <button class="btn big sun" data-l="normal">${t('normal')}</button>
+          <button class="btn big pink" data-l="hard">${t('hard')}</button>
+          ${this.back()}
+        </div>
+      </div>`);
+    el.querySelectorAll<HTMLElement>('[data-l]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.lastLevel = b.dataset.l as BotLevel;
+        this.startMatch('bot');
+      }),
+    );
+    this.on(el, '[data-back]', () => this.showTitle());
+    this.show(el);
+  }
+
+  // ---------- how to ----------
+  private showHowTo() {
+    const el = h(`
+      <div class="screen">
+        <div class="panel">
+          <h2>${icon(BookOpen)} ${t('howTo')}</h2>
+          <h3>${t('rulesTitle')}</h3>
+          <ul>${t('rules').map((r) => `<li>${r}</li>`).join('')}</ul>
+          <h3>${t('controlsTitle')}</h3>
+          <ul>${t('controls').map((r) => `<li>${r}</li>`).join('')}</ul>
+          <h3>Critters</h3>
+          <div class="roster">
+            ${UNIT_TYPES.map((u) => {
+              const d = UNIT_DEFS[u];
+              const tx = unitText(u);
+              return `<div class="critter-card"><canvas width="152" height="152" data-c="${u}"></canvas><div>
+                <b>${tx.name}</b> <span class="skill">· ${tx.skill}</span>
+                <div class="stats">${t('cost')} ${d.cost} · ${t('weight')} ${d.weight}</div>
+                <small>${tx.desc}</small></div></div>`;
+            }).join('')}
+          </div>
+          <div class="row" style="margin-top:16px">${this.back()}</div>
+        </div>
+      </div>`);
+    el.querySelectorAll<HTMLCanvasElement>('canvas[data-c]').forEach((c) => {
+      const ctx = c.getContext('2d')!;
+      ctx.translate(76, 120);
+      const type = c.dataset.c as (typeof UNIT_TYPES)[number];
+      const s = type === 'cow' ? 1.25 : type === 'llama' ? 1.2 : type === 'chick' ? 2 : 1.6;
+      ctx.scale(s, s);
+      if (type === 'llama') ctx.translate(-6, 0);
+      ctx.fillStyle = UNIT_DEFS[type].color;
+      drawCritter(ctx, type, { t: 0, walk: 0, moving: false, pushing: false, stunned: false, dizzy: false, puff: false, blink: false, hurt: false, team: TEAM[0] });
+    });
+    this.on(el, '[data-back]', () => this.showTitle());
+    this.show(el);
+  }
+
+  // ---------- what's new ----------
+  showWhatsNew() {
+    localStorage.setItem('hh.seenVersion', VERSION);
+    const lang = getLang();
+    const el = h(`
+      <div class="screen">
+        <div class="panel">
+          <h2>${icon(Sparkles)} ${t('whatsNew')}</h2>
+          ${releases
+            .map(
+              (r) => `<div class="release"><span class="ver">v${r.version}</span>${r.date ? `<span class="date">${r.date}</span>` : ''}
+              ${r.sections
+                .map((s) => `<h4>${sectionTitle(s.title, lang)}</h4><ul>${s.items.map((i) => `<li>${inlineMd(lang === 'id' && i.id ? i.id : i.en)}</li>`).join('')}</ul>`)
+                .join('')}</div>`,
+            )
+            .join('')}
+          <div class="row" style="margin-top:16px">${this.back()}</div>
+        </div>
+      </div>`);
+    this.on(el, '[data-back]', () => this.showTitle());
+    this.show(el);
+  }
+
+  // ---------- settings ----------
+  private settingsHtml() {
+    const seg = (key: string, on: boolean) =>
+      `<div class="seg" data-seg="${key}"><button class="${on ? 'on' : ''}" data-v="on">${t('on')}</button><button class="${!on ? 'on' : ''}" data-v="off">${t('off')}</button></div>`;
+    const lang = getLang();
+    return `
+      <div class="toggle"><span>${icon(Music)} ${t('music')}</span>${seg('music', audio.musicOn)}</div>
+      <div class="toggle"><span>${icon(Volume2)} ${t('sfx')}</span>${seg('sfx', audio.sfxOn)}</div>
+      <div class="toggle"><span>${icon(Vibrate)} ${t('shake')}</span>${seg('shake', this.r.fx.shakeEnabled)}</div>
+      <div class="toggle"><span>${icon(Languages)} ${t('language')}</span>
+        <div class="seg" data-seg="lang"><button class="${lang === 'en' ? 'on' : ''}" data-v="en">English</button><button class="${lang === 'id' ? 'on' : ''}" data-v="id">Indonesia</button></div></div>`;
+  }
+
+  private wireSettings(el: HTMLElement, rerender: () => void) {
+    el.querySelectorAll<HTMLElement>('[data-seg]').forEach((seg) => {
+      seg.querySelectorAll<HTMLButtonElement>('button').forEach((b) =>
+        b.addEventListener('click', () => {
+          const key = seg.dataset.seg;
+          const v = b.dataset.v!;
+          if (key === 'music') audio.setMusic(v === 'on');
+          if (key === 'sfx') audio.setSfx(v === 'on');
+          if (key === 'shake') {
+            this.r.fx.shakeEnabled = v === 'on';
+            localStorage.setItem('hh.shake', v);
+          }
+          if (key === 'lang') setLang(v as 'en' | 'id');
+          rerender();
+        }),
+      );
+    });
+  }
+
+  private showSettings(onBack: () => void) {
+    const el = h(`
+      <div class="screen">
+        <div class="panel" style="width:min(560px,94vw)">
+          <h2>${icon(Settings)} ${t('settings')}</h2>
+          ${this.settingsHtml()}
+          <div class="row" style="margin-top:16px">${this.back()}</div>
+        </div>
+      </div>`);
+    this.wireSettings(el, () => this.showSettings(onBack));
+    this.on(el, '[data-back]', onBack);
+    this.show(el);
+  }
+
+  // ---------- online ----------
+  private showOnline(error = '') {
+    const el = h(`
+      <div class="screen">
+        <div class="panel" style="width:min(560px,94vw);text-align:center">
+          <h2 style="justify-content:center">${icon(Globe)} ${t('online')}</h2>
+          <div class="row"><button class="btn big sun" data-create>${icon(Plus)} ${t('createRoom')}</button></div>
+          <p class="muted">— ${t('roomCode')} —</p>
+          <div class="row">
+            <input class="code-in" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" />
+            <button class="btn big" data-join>${icon(LogIn)} ${t('joinRoom')}</button>
+          </div>
+          ${error ? `<p class="error">${error}</p>` : ''}
+          <div class="row" style="margin-top:16px">${this.back()}</div>
+        </div>
+      </div>`);
+    const input = el.querySelector<HTMLInputElement>('input')!;
+    input.addEventListener('input', () => (input.value = cleanCode(input.value)));
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') el.querySelector<HTMLButtonElement>('[data-join]')!.click();
+    });
+    this.on(el, '[data-create]', () => this.createRoom());
+    this.on(el, '[data-join]', () => {
+      const code = cleanCode(input.value);
+      if (code.length === 4) this.showJoin(code);
+    });
+    this.on(el, '[data-back]', () => this.showTitle());
+    this.show(el);
+  }
+
+  private closeNet() {
+    this.net?.close();
+    this.net = null;
+  }
+
+  private async createRoom(attempt = 0) {
+    this.closeNet();
+    const code = randomCode();
+    const net = new NetClient(code, 'host');
+    this.net = net;
+    const link = `${location.origin}/?room=${code}`;
+    const el = h(`
+      <div class="screen">
+        <div class="panel" style="width:min(560px,94vw);text-align:center">
+          <h2 style="justify-content:center">${icon(Globe)} ${t('online')}</h2>
+          <p class="muted">${t('shareLink')}</p>
+          <div class="code">${code}</div>
+          <div class="row"><button class="btn sun" data-copy>${icon(Copy)} ${t('copyLink')}</button></div>
+          <p class="muted" data-status>${icon(LoaderCircle, 'spin')} ${t('connecting')}</p>
+          <div class="row">${this.back()}</div>
+        </div>
+      </div>`);
+    const status = el.querySelector<HTMLElement>('[data-status]')!;
+    this.on(el, '[data-copy]', async () => {
+      try {
+        if (navigator.share && matchMedia('(hover: none)').matches) await navigator.share({ title: 'Herd Havoc', url: link });
+        else await navigator.clipboard.writeText(link);
+        this.toast(t('copied'));
+      } catch {
+        /* user cancelled */
+      }
+    });
+    this.on(el, '[data-back]', () => {
+      this.closeNet();
+      this.showOnline();
+    });
+    this.show(el);
+    net.onMessage = (m) => {
+      if (m.t === 'error' && m.code === 'full' && attempt < 3) return void this.createRoom(attempt + 1);
+      if (m.t === 'error') return this.showOnline(t('netError'));
+      if (m.t === 'joined') status.innerHTML = `${icon(LoaderCircle, 'spin')} ${t('waiting')}`;
+      if (m.t === 'peer' && m.present) {
+        net.send({ t: 'start', at: Date.now() });
+        this.startMatch('host', net);
+      }
+    };
+    net.onClose = () => this.netLost();
+    try {
+      await net.connect();
+    } catch {
+      this.showOnline(t('netError'));
+    }
+  }
+
+  private async showJoin(code: string) {
+    this.closeNet();
+    const net = new NetClient(code, 'guest');
+    this.net = net;
+    const el = h(`
+      <div class="screen">
+        <div class="panel" style="width:min(560px,94vw);text-align:center">
+          <h2 style="justify-content:center">${icon(Globe)} ${t('online')}</h2>
+          <div class="code">${code}</div>
+          <p class="muted">${icon(LoaderCircle, 'spin')} ${t('connecting')}</p>
+          <div class="row">${this.back()}</div>
+        </div>
+      </div>`);
+    this.on(el, '[data-back]', () => {
+      this.closeNet();
+      this.showOnline();
+    });
+    this.show(el);
+    net.onMessage = (m) => {
+      if (m.t === 'error') {
+        this.closeNet();
+        return this.showOnline(m.code === 'full' ? t('roomFull') : t('roomMissing'));
+      }
+      if (m.t === 'start') this.startMatch('guest', net);
+    };
+    net.onClose = () => this.netLost();
+    try {
+      await net.connect();
+    } catch {
+      this.showOnline(t('netError'));
+    }
+  }
+
+  private netLost() {
+    this.closeNet();
+    this.toast(t('netError'));
+    this.showTitle();
+  }
+
+  // ---------- match ----------
+  startMatch(mode: Mode, net?: NetClient) {
+    audio.unlock();
+    this.lastMode = mode;
+    this.inMenu = false;
+    this.clearUi();
+    this.game = new Game(this.r, {
+      mode,
+      botLevel: this.lastLevel,
+      net,
+      onOver: (w, v) => this.showResults(w, v),
+      onNetOther: (m) => {
+        if (m.t === 'peer' && !m.present) {
+          this.toast(t('oppLeft'));
+          this.closeNet();
+          this.showTitle();
+        }
+      },
+    });
+    if (net) net.onClose = () => this.netLost();
+    audio.playMusic('battle');
+    this.renderHud();
+  }
+
+  private renderHud() {
+    const size = Math.round(Math.max(34, Math.min(48, 60 * this.r.scale)));
+    const el = h(
+      `<button class="btn ghost pause-btn" style="top:${this.r.offY + 94 * this.r.scale}px;width:${size}px;height:${size}px;border-width:3px" title="${t('paused')}">${icon(this.net ? LogOut : Pause)}</button>`,
+    );
+    el.addEventListener('click', () => this.showPause());
+    this.hud.innerHTML = '';
+    this.hud.appendChild(el);
+  }
+
+  layoutChanged() {
+    if (!this.inMenu) this.renderHud();
+  }
+
+  showPause() {
+    if (this.inMenu || this.game.state === 'over') return;
+    this.game.pause();
+    const online = !!this.net;
+    const el = h(`
+      <div class="screen">
+        <div class="panel" style="width:min(560px,94vw)">
+          <h2>${icon(Pause)} ${t('paused')}</h2>
+          ${this.settingsHtml()}
+          <div class="row" style="margin-top:16px">
+            <button class="btn big sun" data-resume>${icon(Play)} ${t('resume')}</button>
+            <button class="btn big pink" data-quit>${icon(LogOut)} ${t('quit')}</button>
+          </div>
+          ${online ? `<p class="muted">${t('online')}</p>` : ''}
+        </div>
+      </div>`);
+    this.wireSettings(el, () => this.showPause());
+    this.on(el, '[data-resume]', () => {
+      this.clearUi();
+      this.game.resume();
+    });
+    this.on(el, '[data-quit]', () => {
+      this.closeNet();
+      this.showTitle();
+    });
+    this.show(el);
+  }
+
+  togglePause() {
+    if (this.inMenu) return;
+    if (this.game.state === 'paused') {
+      this.clearUi();
+      this.game.resume();
+    } else this.showPause();
+  }
+
+  private showResults(winner: Side, v: ViewState) {
+    const g = this.game;
+    const anyLocal = g.labels.local[0] !== g.labels.local[1];
+    const iWon = anyLocal ? g.labels.local[winner] : true;
+    const title = anyLocal ? (iWon ? t('youWin') : t('youLose')) : `${g.labels.names[winner]} ${t('wins')}`;
+    const left: Side = this.r.leftSide;
+    const right: Side = left === 0 ? 1 : 0;
+    const el = h(`
+      <div class="screen results">
+        <h1 class="big-title">${icon(Trophy)} ${title}</h1>
+        <div class="panel" style="width:min(520px,94vw)">
+          <div class="stat-grid">
+            <span></span><span class="hd" style="color:${TEAM[left]}">${g.labels.names[left]}</span><span class="hd" style="color:${TEAM[right]}">${g.labels.names[right]}</span>
+            <span>HP</span><span>${v.players[left].hp}</span><span>${v.players[right].hp}</span>
+            <span>${t('sent')}</span><span>${v.players[left].sent}</span><span>${v.players[right].sent}</span>
+            <span>${t('breaks')}</span><span>${v.players[left].breaks}</span><span>${v.players[right].breaks}</span>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn big sun" data-again>${icon(RotateCcw)} ${t('rematch')}</button>
+          <button class="btn big ghost" data-menu>${icon(House)} ${t('menu')}</button>
+        </div>
+        <p class="muted" style="color:#fff" data-wait></p>
+      </div>`);
+    this.on(el, '[data-again]', () => {
+      if (this.net) {
+        g.vote('me');
+        el.querySelector('[data-wait]')!.innerHTML = `${icon(LoaderCircle, 'spin')} ${t('waiting')}`;
+        const poll = window.setInterval(() => {
+          if (g.state !== 'over') {
+            clearInterval(poll);
+            this.clearUi();
+          }
+        }, 100);
+      } else this.startMatch(this.lastMode);
+    });
+    this.on(el, '[data-menu]', () => {
+      this.closeNet();
+      this.showTitle();
+    });
+    this.show(el);
+  }
+}
+
+function toggleFullscreen() {
+  const d = document as Document & { webkitFullscreenElement?: Element };
+  if (document.fullscreenElement || d.webkitFullscreenElement) void document.exitFullscreen?.();
+  else {
+    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+    const p = el.requestFullscreen?.() ?? el.webkitRequestFullscreen?.();
+    Promise.resolve(p)
+      .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+      .catch(() => {});
+  }
+}
+
