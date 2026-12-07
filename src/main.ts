@@ -29,6 +29,11 @@ window.addEventListener('orientationchange', () => setTimeout(onResize, 200));
 // ---------- keyboard ----------
 window.addEventListener('keydown', (e) => {
   const g = app.game;
+  if (e.key === 'Escape' && app.dismiss) {
+    e.preventDefault();
+    app.dismiss();
+    return;
+  }
   if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
     app.togglePause();
     return;

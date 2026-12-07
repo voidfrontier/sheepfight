@@ -25,6 +25,7 @@ import {
   Plus,
   LogIn,
   Trophy,
+  X,
   Rows3,
   HandGrab,
   Swords,
@@ -87,13 +88,34 @@ export class App {
   }
 
   // ---------- helpers ----------
+  /** Closes the open pop-up (Esc, tap outside, or the floating X). Null when nothing can be dismissed. */
+  dismiss: (() => void) | null = null;
+
   private show(el: HTMLElement) {
     this.ui.innerHTML = '';
     this.ui.appendChild(el);
+    // The screen's own "back" style button decides what closing means.
+    const back = el.querySelector<HTMLButtonElement>('[data-back], [data-skip], [data-resume]');
+    this.dismiss = back ? () => back.click() : null;
+    const panel = el.querySelector<HTMLElement>('.panel');
+    if (back && panel) {
+      // Wrap the scrollable panel so the X stays pinned to its corner while the content scrolls.
+      const wrap = document.createElement('div');
+      wrap.className = 'panel-wrap';
+      panel.replaceWith(wrap);
+      wrap.appendChild(panel);
+      const x = h(`<button class="btn ghost close-x" aria-label="${t('close')}" title="${t('close')}">${icon(X)}</button>`);
+      x.addEventListener('click', () => back.click());
+      wrap.appendChild(x);
+    }
+    el.addEventListener('click', (e) => {
+      if (e.target === el) this.dismiss?.();
+    });
     el.querySelectorAll('button').forEach((b) => b.addEventListener('pointerdown', () => audio.click()));
   }
   private clearUi() {
     this.ui.innerHTML = '';
+    this.dismiss = null;
   }
   toast(msg: string) {
     this.toastEl.textContent = msg;
