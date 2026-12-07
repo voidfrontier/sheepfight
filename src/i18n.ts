@@ -207,7 +207,11 @@ export const UNIT_TEXT: Record<Lang, Record<UnitType, { name: string; skill: str
 
 const dicts: Record<Lang, Dict> = { en, id };
 
-let lang: Lang = (localStorage.getItem('hh.lang') as Lang) || (navigator.language?.toLowerCase().startsWith('id') ? 'id' : 'en');
+const urlLang = new URLSearchParams(location.search).get('lang');
+let lang: Lang =
+  urlLang === 'id' || urlLang === 'en'
+    ? urlLang
+    : (localStorage.getItem('hh.lang') as Lang) || (navigator.language?.toLowerCase().startsWith('id') ? 'id' : 'en');
 
 export const getLang = () => lang;
 export function setLang(l: Lang) {

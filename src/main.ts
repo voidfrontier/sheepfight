@@ -1,4 +1,6 @@
 import './style.css';
+
+document.documentElement.classList.add('js');
 import { audio } from './audio/audio';
 import { LANES, LANE_TOP, LANE_H, WORLD_W, type Side } from './game/sim';
 import { Renderer, cardRect, HUD_H, type Ghost } from './render/renderer';

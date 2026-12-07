@@ -69,6 +69,15 @@ through a `Room` Durable Object (`/api/room/<CODE>?role=host|guest`) using the
 WebSocket Hibernation API, so idle rooms cost nothing. On the free plan that
 fits roughly hundreds of matches per day.
 
+## SEO and sharing
+
+- `index.html` carries the title, description, canonical + `hreflang` (en / id), Open Graph + Twitter card tags,
+  `VideoGame` JSON-LD, and a plain-HTML intro that search engines and no-JS browsers can read.
+- The Worker (`worker/seo.ts`) serves `/` with the real origin filled in, serves Indonesian metadata on `/?lang=id`,
+  and generates `/robots.txt` and `/sitemap.xml`. No domain needs to be configured.
+- `public/og-image.png` (1200x630) and the PNG app icons are drawn with the game's own art by `npm run og`
+  (needs Playwright with Chromium). Edit `src/og/og.ts` and rerun to change them.
+
 ## Changelog and "What's New"
 
 `CHANGELOG.md` is the single source for release notes **and** the in-game

@@ -3,20 +3,97 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Herd Havoc: Barnyard Lane-Push Brawl | Free Browser Game</title>
+    <meta name="description" content="Herd Havoc is a free, chaotic barnyard lane-push battle game. Send critters down 5 lanes, out-push your rival and break their barn. Play vs bot, 2 players on one screen, or online. No download." />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="theme-color" content="#7bd36b" />
+    <meta name="application-name" content="Herd Havoc" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="description" content="Herd Havoc: a chaotic lane-pushing barnyard battle. Play vs bot, with a friend on one screen, or online." />
+    <meta name="apple-mobile-web-app-title" content="Herd Havoc" />
+    <meta name="format-detection" content="telephone=no" />
+
+    <!-- The Worker swaps https://herd-havoc.example for the real origin, and the English text for Indonesian on /?lang=id. -->
+    <link rel="canonical" href="https://herd-havoc.example/" />
+    <link rel="alternate" hreflang="en" href="https://herd-havoc.example/" />
+    <link rel="alternate" hreflang="id" href="https://herd-havoc.example/?lang=id" />
+    <link rel="alternate" hreflang="x-default" href="https://herd-havoc.example/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Herd Havoc" />
+    <meta property="og:title" content="Herd Havoc: Barnyard Lane-Push Brawl" />
+    <meta property="og:description" content="Send critters down 5 lanes, out-push your rival and break their barn. Free in your browser: vs bot, 2 players on one screen, or online." />
+    <meta property="og:url" content="https://herd-havoc.example/" />
+    <meta property="og:image" content="https://herd-havoc.example/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Cartoon cow, lamb and chicks shoving a goat, pig and llama across a farm lane under the Herd Havoc logo." />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="id_ID" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Herd Havoc: Barnyard Lane-Push Brawl" />
+    <meta name="twitter:description" content="Send critters down 5 lanes, out-push your rival and break their barn. Free in your browser: vs bot, 2 players on one screen, or online." />
+    <meta name="twitter:image" content="https://herd-havoc.example/og-image.png" />
+    <meta name="twitter:image:alt" content="Cartoon cow, lamb and chicks shoving a goat, pig and llama across a farm lane under the Herd Havoc logo." />
+
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <title>Herd Havoc</title>
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Herd Havoc",
+        "url": "https://herd-havoc.example/",
+        "image": "https://herd-havoc.example/og-image.png",
+        "description": "A free, chaotic barnyard lane-push battle game. Send critters down 5 lanes, out-push your rival and break their barn.",
+        "genre": ["Strategy", "Party", "Casual"],
+        "gamePlatform": ["Web browser", "Desktop", "Mobile"],
+        "applicationCategory": "Game",
+        "operatingSystem": "Any",
+        "playMode": ["SinglePlayer", "MultiPlayer"],
+        "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 2 },
+        "inLanguage": ["en", "id"],
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
   </head>
   <body>
-    <canvas id="game"></canvas>
+    <canvas id="game" aria-label="Herd Havoc game"></canvas>
     <div id="hud"></div>
     <div id="ui"></div>
     <div id="version" aria-hidden="true"></div>
     <div id="toast" role="status" aria-live="polite"></div>
+
+    <!-- Readable without JavaScript (search engines, link previews, no-JS browsers). Hidden once the game boots. -->
+    <main id="about">
+      <h1>Herd Havoc: barnyard lane-push brawl</h1>
+      <p>Herd Havoc is a free browser game where two barns go to war. Send critters down five lanes, pile them up, and shove the other side back. The heavier pile wins the push. Break through the far gate to smash the enemy barn.</p>
+      <h2>Ways to play</h2>
+      <ul>
+        <li>Vs bot: easy, normal or hard.</li>
+        <li>2 players on one screen: keyboard or multi-touch.</li>
+        <li>Online: create a room code and share the link with a friend.</li>
+      </ul>
+      <h2>The critters</h2>
+      <ul>
+        <li>Pip Squad: three speedy chicks.</li>
+        <li>Cotton the lamb: puffs up when losing a shove.</li>
+        <li>Rocket Billy the goat: headbutts enemies back.</li>
+        <li>Kaboom Hog: explodes on contact.</li>
+        <li>Ninja Quack: dashes through the enemy line.</li>
+        <li>Diva Llama: spits to make enemies dizzy.</li>
+        <li>Sumo Moo: super heavy, stomps to stun.</li>
+      </ul>
+      <h2>How to play</h2>
+      <p>Pick a lane, pick a critter card, and push! Cards cost energy, which refills over time. Each barn has 20 HP and a match lasts 2:30, with a frenzy in the last 30 seconds.</p>
+      <p lang="id">Herd Havoc adalah game adu dorong hewan ternak gratis di browser. Kirim hewan ke lima jalur, dorong lawan, dan jebol kandangnya. Main lawan bot, berdua di satu layar, atau online. <a href="/?lang=id">Main dalam Bahasa Indonesia</a>.</p>
+      <noscript><p><strong>Turn on JavaScript to play Herd Havoc.</strong></p></noscript>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

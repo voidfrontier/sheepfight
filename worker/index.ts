@@ -4,6 +4,7 @@
 // cost nothing, and SQLite-backed Durable Objects, which the free plan allows.
 
 import { DurableObject } from 'cloudflare:workers';
+import { renderIndex, robotsTxt, sitemapXml } from './seo';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -27,6 +28,25 @@ export default {
     }
     if (url.pathname === '/api/health') {
       return Response.json({ ok: true });
+    }
+    if (url.pathname === '/robots.txt') {
+      return new Response(robotsTxt(url.origin), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    }
+    if (url.pathname === '/sitemap.xml') {
+      const lastmod = new Date().toISOString().slice(0, 10);
+      return new Response(sitemapXml(url.origin, lastmod), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    }
+    if ((url.pathname === '/' || url.pathname === '/index.html') && req.method === 'GET') {
+      const asset = await env.ASSETS.fetch(new Request(new URL('/', url.origin), req));
+      if (!asset.ok || !(asset.headers.get('content-type') ?? '').includes('text/html')) return asset;
+      const lang = url.searchParams.get('lang') === 'id' ? 'id' : 'en';
+      const html = renderIndex(await asset.text(), url.origin, lang);
+      const headers = new Headers(asset.headers);
+      headers.delete('content-length');
+      headers.delete('etag');
+      headers.set('cache-control', 'public, max-age=0, must-revalidate');
+      headers.set('content-language', lang);
+      return new Response(html, { status: 200, headers });
     }
     return env.ASSETS.fetch(req);
   },
