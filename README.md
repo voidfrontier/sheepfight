@@ -72,20 +72,32 @@ fits roughly hundreds of matches per day.
 ## Changelog and "What's New"
 
 `CHANGELOG.md` is the single source for release notes **and** the in-game
-What's New screen. For every release:
+What's New screen. While you work, add bullets under `## [Unreleased]`, each with
+an indented `- id:` line holding the Indonesian text. The tests fail if the newest
+released version does not match `package.json` or a bullet lacks its `id:` line.
+Players see a **NEW** badge until they open the screen, and the current version is
+always shown in the bottom-right corner of the game.
 
-1. Bump `version` in `package.json`.
-2. Add a `## [x.y.z] - YYYY-MM-DD` section at the top of `CHANGELOG.md`.
-3. Under each bullet, add an indented `- id:` line with the Indonesian text.
+## Releasing
 
-The tests fail if the newest changelog version does not match `package.json`
-or a bullet is missing its `id:` translation. Players see a **NEW** badge until
-they open the screen, and returning players get it opened once automatically.
+Open **Actions → Release → Run workflow** on `main` and pick **patch**, **minor** or **major**. It:
+
+1. bumps `package.json` (e.g. 0.1.0 → 0.1.1 / 0.2.0 / 1.0.0),
+2. moves the `Unreleased` notes under the new version with today's date (fails if there are none),
+3. runs typecheck, tests and build,
+4. commits `chore(release): vX.Y.Z` to `main` and pushes the tag `vX.Y.Z`,
+5. creates a GitHub Release with those notes,
+6. deploys that tag to Cloudflare Workers.
+
+Locally you can preview a cut with `node scripts/release.mjs patch` (then discard the changes).
 
 ## CI/CD
 
 - `.github/workflows/ci.yml`: on every PR and branch push: typecheck, tests, build, Worker dry-run.
-- `.github/workflows/deploy.yml`: on push to `main` (or manual run): the same checks, then `wrangler deploy`.
+- `.github/workflows/release.yml`: manual release (see above), then calls the deploy workflow.
+- `.github/workflows/deploy.yml`: deploys a given ref. Called by Release, or run by hand to redeploy any tag.
+
+Merging to `main` does not deploy by itself; production only changes when you cut a release.
 
 ### Secrets to add (Settings → Secrets and variables → Actions)
 
@@ -102,6 +114,7 @@ route or custom domain to `wrangler.jsonc`.
 
 1. Tambahkan dua secret di GitHub repo (Settings → Secrets and variables → Actions):
    `CLOUDFLARE_API_TOKEN` (template token **Edit Cloudflare Workers**) dan `CLOUDFLARE_ACCOUNT_ID`.
-2. Merge ke `main`, workflow **Deploy** otomatis menerbitkan game ke Cloudflare Workers.
-3. Setiap rilis: naikkan versi di `package.json`, tambah bagian baru di `CHANGELOG.md`
-   lengkap dengan baris `- id:` untuk terjemahan. Isinya otomatis tampil di layar **Yang Baru** di dalam game.
+2. Tulis catatan perubahan di bawah `## [Unreleased]` di `CHANGELOG.md`, lengkap dengan baris `- id:` untuk terjemahan.
+3. Untuk rilis: buka **Actions → Release → Run workflow**, pilih **patch**, **minor**, atau **major**.
+   Versi otomatis naik, diberi tag, dibuatkan GitHub Release, lalu di-deploy ke Cloudflare Workers.
+   Catatannya otomatis tampil di layar **Yang Baru**, dan versinya terlihat di pojok kanan bawah game.

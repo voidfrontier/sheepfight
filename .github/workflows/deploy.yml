@@ -1,9 +1,21 @@
 name: Deploy
 
+# Production deploys happen through the Release workflow (which calls this one
+# with the new tag). You can also run it by hand to redeploy any ref.
 on:
-  push:
-    branches: [main]
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref (tag, branch or SHA) to deploy
+        type: string
+        required: true
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref (tag, branch or SHA) to deploy, e.g. v0.2.0
+        type: string
+        required: true
+        default: main
 
 concurrency:
   group: deploy-production
@@ -17,6 +29,8 @@ jobs:
       url: ${{ steps.deploy.outputs.deployment-url }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -31,4 +45,4 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy
+          command: deploy --tag ${{ inputs.ref }} --message "Deploy ${{ inputs.ref }}"
