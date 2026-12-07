@@ -72,13 +72,25 @@ const en = {
     'Time up: more barn HP wins. A tie goes to sudden death.',
   ],
   controls: [
-    'Touch: tap a lane on your half to aim, then tap a card to send it.',
+    'Touch: drag a card onto a lane, or tap a lane on your half and then tap a card.',
     'P1 keyboard: W / S to pick a lane, 1 2 3 4 to send a card.',
     'P2 keyboard: ↑ / ↓ to pick a lane, 7 8 9 0 to send a card.',
     'Esc or P to pause.',
   ],
   cost: 'Cost',
   weight: 'Weight',
+  tutTitle: 'How to send critters',
+  tut1Title: '1. Pick a lane',
+  tut1: 'Tap a lane on your side. The glowing lane and arrows show where your critter comes out.',
+  tut2Title: '2. Pick a critter',
+  tut2: 'Tap a card to send it down that lane, or drag the card straight onto any lane.',
+  tut3Title: '3. Push!',
+  tut3: 'Heavier piles win the shove. Break through the far gate to smash the enemy barn.',
+  tutGo: "Let's brawl!",
+  tutSkip: 'Skip',
+  hintDrag: 'Drag a critter onto a lane!',
+  legendEnergy: 'Energy cost: what it takes to send the critter.',
+  legendPower: 'Push power: how hard it shoves. Each lane shows both sides\' total in the middle.',
 };
 
 type Dict = typeof en;
@@ -151,13 +163,25 @@ const id: Dict = {
     'Waktu habis: HP kandang lebih banyak menang. Seri lanjut ke sudden death.',
   ],
   controls: [
-    'Sentuh: ketuk jalur di sisimu untuk membidik, lalu ketuk kartu untuk mengirim.',
+    'Sentuh: seret kartu ke jalur, atau ketuk jalur di sisimu lalu ketuk kartu.',
     'Keyboard P1: W / S pilih jalur, 1 2 3 4 kirim kartu.',
     'Keyboard P2: ↑ / ↓ pilih jalur, 7 8 9 0 kirim kartu.',
     'Esc atau P untuk jeda.',
   ],
   cost: 'Biaya',
   weight: 'Berat',
+  tutTitle: 'Cara mengirim hewan',
+  tut1Title: '1. Pilih jalur',
+  tut1: 'Ketuk jalur di sisimu. Jalur yang menyala dan panahnya menunjukkan dari mana hewanmu keluar.',
+  tut2Title: '2. Pilih hewan',
+  tut2: 'Ketuk kartu untuk mengirimnya ke jalur itu, atau seret kartu langsung ke jalur mana saja.',
+  tut3Title: '3. Dorong!',
+  tut3: 'Tumpukan yang lebih berat menang dorong. Tembus gerbang lawan untuk menghancurkan kandangnya.',
+  tutGo: 'Ayo adu!',
+  tutSkip: 'Lewati',
+  hintDrag: 'Seret hewan ke jalur!',
+  legendEnergy: 'Biaya energi: energi yang dipakai untuk mengirim hewan.',
+  legendPower: 'Kekuatan dorong: seberapa kuat hewan mendorong. Total kedua pihak tampil di tengah tiap jalur.',
 };
 
 export const UNIT_TEXT: Record<Lang, Record<UnitType, { name: string; skill: string; desc: string }>> = {

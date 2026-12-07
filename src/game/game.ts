@@ -41,6 +41,10 @@ export class Game {
   private overTimer = -1;
   rematchVotes = new Set<'me' | 'them'>();
   labels: Labels;
+  /** While true the pre-match countdown waits (first-match tutorial is open). */
+  hold = false;
+  /** Local sides that still get the "drag a critter onto a lane" hint. */
+  hintSides = new Set<Side>();
 
   constructor(
     public r: Renderer,
@@ -79,6 +83,9 @@ export class Game {
       this.countdown = 0;
     }
     if (opts.net) this.wireNet(opts.net);
+    if (mode !== 'demo' && !localStorage.getItem('hh.hintsDone')) {
+      for (const side of [0, 1] as Side[]) if (this.labels.local[side]) this.hintSides.add(side);
+    }
   }
 
   get isDemo() {
@@ -115,9 +122,18 @@ export class Game {
       }
       this.opts.net?.send({ t: 'play', slot, lane });
       this.r.popCard(side, slot);
+      this.clearHint(side);
       return;
     }
-    if (this.sim?.play(side, slot, lane)) this.r.popCard(side, slot);
+    if (this.sim?.play(side, slot, lane)) {
+      this.r.popCard(side, slot);
+      this.clearHint(side);
+    }
+  }
+
+  private clearHint(side: Side) {
+    if (!this.hintSides.delete(side)) return;
+    if (this.hintSides.size === 0) localStorage.setItem('hh.hintsDone', '1');
   }
 
   pause() {
@@ -197,7 +213,7 @@ export class Game {
     }
     const sdt = dt * scale;
 
-    if (this.state === 'countdown') {
+    if (this.state === 'countdown' && !this.hold) {
       this.countdown -= dt;
       const n = Math.ceil(this.countdown - 0.2);
       if (n !== this.lastCount && n >= 0) {
@@ -253,6 +269,8 @@ export class Game {
   }
 
   draw() {
+    this.r.hints = this.state === 'play' ? [...this.hintSides] : [];
+    this.r.hintText = t('hintDrag');
     this.r.draw(this.view, this.labels, this.cursors, this.state !== 'play');
   }
 

@@ -1,6 +1,6 @@
 // Draws the whole battle: field, barns, critters, HUD, card panels and juice.
 
-import { Clock, Flame, Heart, Zap, Skull, ChevronsRight } from 'lucide';
+import { Clock, Flame, Heart, Zap, Skull, ChevronsRight, Pointer, Dumbbell } from 'lucide';
 import {
   BASE_HP,
   FIELD_L,
@@ -51,6 +51,15 @@ interface Anim {
   seen: number;
 }
 
+/** A card being hovered or dragged: previews where the critter will come out. */
+export interface Ghost {
+  side: Side;
+  type: UnitType;
+  lane: number | null; // lane it would be sent to
+  px?: number; // pointer position (world coords) while dragging
+  py?: number;
+}
+
 export interface Labels {
   names: [string, string];
   local: [boolean, boolean]; // which sides are controlled on this device
@@ -64,6 +73,10 @@ export class Renderer {
   scale = 1;
   offX = 0;
   offY = 0;
+  ghosts: Ghost[] = [];
+  /** Sides that get the animated "drag a critter onto a lane" hint. */
+  hints: Side[] = [];
+  hintText = '';
   private dpr = 1;
   private bg: HTMLCanvasElement | null = null;
   private anims = new Map<number, Anim>();
@@ -147,10 +160,12 @@ export class Renderer {
     ctx.drawImage(this.background(), 0, 0);
     this.drawClouds();
     this.drawCursors(cursors, labels);
+    this.drawMouthGhosts();
     this.drawBarn(0, view.players[0].hp);
     this.drawBarn(1, view.players[1].hp);
     this.drawUnits(view);
     this.drawProjectiles(view);
+    this.drawLanePower(view);
     this.fx.drawParticles(ctx);
     this.drawFlyers();
     this.fx.drawTexts(ctx);
@@ -158,6 +173,8 @@ export class Renderer {
 
     this.drawHud(view, labels);
     this.drawPanels(view, labels, dimmed);
+    this.drawPointerGhosts();
+    if (!dimmed) this.drawHints(view, cursors);
     if (view.frenzy && !view.over) this.drawFrenzyEdge();
     this.fx.drawBanners(ctx, WORLD_W, WORLD_H);
     if (this.fx.flash > 0) {
@@ -498,24 +515,232 @@ export class Renderer {
     }
   }
 
+  private gateX(side: Side, inset: number) {
+    const onLeft = (side === 0) !== this.mirror;
+    return onLeft ? FIELD_L + inset : FIELD_R - inset;
+  }
+
   private drawCursors(cursors: [number, number], labels: Labels) {
     const ctx = this.ctx;
     for (const side of [0, 1] as Side[]) {
       if (!labels.local[side]) continue;
-      const lane = cursors[side];
+      const ghostLane = this.ghosts.find((g) => g.side === side && g.lane !== null)?.lane;
+      const lane = ghostLane ?? cursors[side];
       const onLeft = (side === 0) !== this.mirror;
       const y = laneY(lane);
+      const blink = 0.5 + 0.5 * Math.sin(this.time * 7);
       ctx.save();
-      ctx.fillStyle = TEAM[side];
-      ctx.globalAlpha = 0.16 + Math.sin(this.time * 6) * 0.05;
-      const gx = onLeft ? FIELD_L : WORLD_W / 2;
-      ctx.fillRect(gx, y - LANE_H / 2 + 4, (FIELD_R - FIELD_L) / 2, LANE_H - 8);
+      // lane glow on the player's half, fading towards the middle
+      const gx0 = onLeft ? FIELD_L : FIELD_R;
+      const gx1 = WORLD_W / 2;
+      const grad = ctx.createLinearGradient(gx0, 0, gx1, 0);
+      grad.addColorStop(0, TEAM[side]);
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.globalAlpha = 0.28 + blink * 0.14;
+      ctx.fillRect(Math.min(gx0, gx1), y - LANE_H / 2 + 4, Math.abs(gx1 - gx0), LANE_H - 8);
+      // dashed outline
+      ctx.globalAlpha = 0.55 + blink * 0.45;
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([14, 10]);
+      ctx.lineDashOffset = -this.time * 40 * (onLeft ? 1 : -1);
+      ctx.beginPath();
+      ctx.roundRect(Math.min(gx0, gx1) + 2, y - LANE_H / 2 + 6, Math.abs(gx1 - gx0) - 4, LANE_H - 12, 18);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // glowing ring at the gate mouth
+      const mx = this.gateX(side, 0);
+      ctx.globalAlpha = 0.35 + blink * 0.5;
+      ctx.strokeStyle = TEAM[side];
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.ellipse(mx, y + 6, 26 + blink * 6, 52 + blink * 6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // three marching chevrons
       ctx.globalAlpha = 1;
-      const bob = Math.sin(this.time * 8) * 6;
-      const ax = onLeft ? FIELD_L + 30 + bob : FIELD_R - 30 - bob;
-      ctx.translate(ax, y - 50);
-      ctx.scale(onLeft ? 1 : -1, 1);
-      drawIcon(ctx, ChevronsRight, 0, 0, 40, '#fff', { width: 3.5, outline: TEAM_DARK[side] });
+      for (let i = 0; i < 3; i++) {
+        const phase = (this.time * 1.6 + i / 3) % 1;
+        const ax = this.gateX(side, 40 + phase * 150);
+        ctx.save();
+        ctx.globalAlpha = Math.sin(phase * Math.PI);
+        ctx.translate(ax, y - 4);
+        ctx.scale(onLeft ? 1 : -1, 1);
+        drawIcon(ctx, ChevronsRight, 0, 0, 44, '#fff', { width: 3.5, outline: TEAM_DARK[side] });
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+
+  /** Live push-power totals per lane, facing each other on the midline. */
+  private drawLanePower(view: ViewState) {
+    const ctx = this.ctx;
+    const totals = [...Array(LANES)].map(() => [0, 0]);
+    for (const u of view.units) totals[u.lane][u.side] += viewPower(u);
+    const preview = [...Array(LANES)].map(() => [0, 0]);
+    for (const g of this.ghosts) {
+      if (g.lane === null) continue;
+      const def = UNIT_DEFS[g.type];
+      preview[g.lane][g.side] += def.weight * (def.skill === 'brood' ? 3 : 1);
+    }
+    const left = this.leftSide;
+    const right = (1 - left) as Side;
+    for (let lane = 0; lane < LANES; lane++) {
+      const now = totals[lane];
+      const add = preview[lane];
+      if (now[0] + now[1] + add[0] + add[1] === 0) continue;
+      const tot = [now[0] + add[0], now[1] + add[1]];
+      const lead: Side | null = tot[0] === tot[1] ? null : tot[0] > tot[1] ? 0 : 1;
+      const y = LANE_TOP + lane * LANE_H + 16;
+      const cx = WORLD_W / 2;
+      ctx.save();
+      for (const side of [left, right]) {
+        const onLeft = side === left;
+        const text = add[side] > 0 ? `${fmtPower(now[side])}+${fmtPower(add[side])}` : fmtPower(now[side]);
+        const leading = lead === side;
+        const scale = leading ? 0.98 + Math.sin(this.time * 8) * 0.04 : 0.82;
+        ctx.save();
+        ctx.translate(cx + (onLeft ? -16 : 16), y);
+        ctx.scale(scale, scale);
+        ctx.font = '22px "Lilita One", sans-serif';
+        const w = ctx.measureText(text).width + 40;
+        const x0 = onLeft ? -w : 0;
+        ctx.globalAlpha = tot[side] === 0 ? 0.55 : 1;
+        ctx.fillStyle = add[side] > 0 ? '#06d6a0' : TEAM[side];
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(x0, -15, w, 30, 12);
+        ctx.fill();
+        ctx.stroke();
+        drawIcon(ctx, Dumbbell, x0 + 16, 0, 18, '#fff', { width: 2.6 });
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, x0 + 28, 1);
+        ctx.restore();
+      }
+      // who is winning this lane: arrow in the push direction
+      if (lead !== null) {
+        const toRight = lead === left;
+        ctx.save();
+        ctx.translate(cx, y);
+        ctx.scale(toRight ? 1 : -1, 1);
+        drawIcon(ctx, ChevronsRight, 0, 0, 24, '#fff', { width: 3.5, outline: TEAM_DARK[lead] });
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+
+  /** Translucent critter standing in the gate it would come out of. */
+  private drawMouthGhosts() {
+    const ctx = this.ctx;
+    for (const g of this.ghosts) {
+      if (g.lane === null) continue;
+      const def = UNIT_DEFS[g.type];
+      const facing = dirOf(g.side) * (this.mirror ? -1 : 1);
+      const x = this.gateX(g.side, def.radius + 10);
+      const y = laneY(g.lane) + FEET;
+      const scale = def.radius / 30;
+      ctx.save();
+      ctx.globalAlpha = 0.5 + Math.sin(this.time * 8) * 0.15;
+      ctx.translate(x, y - Math.abs(Math.sin(this.time * 7)) * 6);
+      ctx.scale(facing * scale, scale);
+      drawCritter(ctx, g.type, this.idlePose(g.side));
+      ctx.restore();
+    }
+  }
+
+  /** The card's critter following a dragging finger / mouse. */
+  private drawPointerGhosts() {
+    const ctx = this.ctx;
+    for (const g of this.ghosts) {
+      if (g.px === undefined || g.py === undefined) continue;
+      const facing = dirOf(g.side) * (this.mirror ? -1 : 1);
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      ctx.translate(g.px, g.py + 30);
+      ctx.rotate(Math.sin(this.time * 10) * 0.08);
+      ctx.scale(facing * 1.1, 1.1);
+      drawCritter(ctx, g.type, { ...this.idlePose(g.side), moving: true, walk: this.time * 14 });
+      ctx.restore();
+    }
+  }
+
+  private idlePose(side: Side) {
+    return {
+      t: this.time,
+      walk: 0,
+      moving: false,
+      pushing: false,
+      stunned: false,
+      dizzy: false,
+      puff: false,
+      blink: false,
+      hurt: false,
+      team: TEAM[side],
+    };
+  }
+
+  /** Animated pointer that drags from the first card to the active lane. */
+  private drawHints(view: ViewState, cursors: [number, number]) {
+    const ctx = this.ctx;
+    for (const side of this.hints) {
+      if (this.ghosts.some((g) => g.side === side)) continue;
+      const onLeft = (side === 0) !== this.mirror;
+      const p = view.players[side];
+      const slot = Math.max(0, p.hand.findIndex((t) => p.energy >= UNIT_DEFS[t].cost));
+      const c = cardRect(onLeft, slot);
+      const fromX = c.x + c.w / 2;
+      const fromY = c.y + c.h / 2;
+      const toX = this.gateX(side, 150);
+      const toY = laneY(cursors[side]);
+      const k = (this.time % 2.2) / 2.2;
+      const move = Math.min(1, Math.max(0, (k - 0.15) / 0.55));
+      const e = move * move * (3 - 2 * move);
+      const x = fromX + (toX - fromX) * e;
+      const y = fromY + (toY - fromY) * e - Math.sin(e * Math.PI) * 60;
+      const press = k < 0.15 || k > 0.75 ? 1 : 0;
+      ctx.save();
+      // dotted path
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([4, 12]);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(fromX, fromY);
+      ctx.quadraticCurveTo((fromX + toX) / 2, Math.min(fromY, toY) - 80, toX, toY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (k > 0.15 && k < 0.8) {
+        ctx.globalAlpha = 0.75;
+        ctx.save();
+        ctx.translate(x, y + 26);
+        const f = dirOf(side) * (this.mirror ? -1 : 1);
+        ctx.scale(f * 0.9, 0.9);
+        drawCritter(ctx, p.hand[slot], { ...this.idlePose(side), moving: true, walk: this.time * 14 });
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      }
+      drawIcon(ctx, Pointer, x + 18, y + 22, 54 - press * 6, INK, { fill: '#fff', width: 2.2 });
+      // speech bubble
+      const bx = onLeft ? FIELD_L + 260 : FIELD_R - 260;
+      const by = toY - 92 < HUD_H + 30 ? toY + 92 : toY - 92;
+      ctx.font = '26px "Lilita One", sans-serif';
+      const w = ctx.measureText(this.hintText).width + 36;
+      ctx.fillStyle = '#fff';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(bx - w / 2, by - 24, w, 48, 18);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = INK;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(this.hintText, bx, by + 1);
       ctx.restore();
     }
   }
@@ -685,33 +910,7 @@ export class Renderer {
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#fff';
         ctx.fillText(unitText(type).name, r.w / 2, r.h - 17, r.w - 10);
-        // cost bubble
-        ctx.fillStyle = '#ffd60a';
-        ctx.beginPath();
-        ctx.arc(24, 24, 19, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.lineWidth = 3;
-        ctx.stroke();
-        outlinedText(ctx, String(def.cost), 24, 25, 26, '#fff');
-        // weight pips
-        for (let i = 0; i < Math.min(6, def.weight); i++) {
-          ctx.fillStyle = INK;
-          ctx.beginPath();
-          ctx.arc(r.w - 14, 16 + i * 11, 4, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        // key hint
-        const keys = labels.keys[side];
-        if (keys) {
-          ctx.fillStyle = 'rgba(43,33,64,0.75)';
-          ctx.beginPath();
-          ctx.roundRect(r.w - 52, 4, 26, 24, 6);
-          ctx.fill();
-          ctx.font = '16px "Lilita One", sans-serif';
-          ctx.fillStyle = '#fff';
-          ctx.fillText(keys[slot], r.w - 39, 17);
-        }
-        // unaffordable overlay: fills up as energy arrives
+        // unaffordable overlay: fills up as energy arrives (drawn under the badges so they stay readable)
         if (!afford || !isLocal || dimmed) {
           ctx.save();
           ctx.beginPath();
@@ -726,8 +925,67 @@ export class Renderer {
           }
           ctx.restore();
         }
+        // energy cost: yellow pill with a lightning bolt (same icon as the energy bar)
+        statPill(ctx, 4, 4, Zap, String(def.cost), '#ffd60a', INK);
+        // push power: purple pill with a dumbbell
+        const power = def.skill === 'brood' ? `${def.weight}x3` : String(def.weight);
+        statPill(ctx, r.w - 4, 4, Dumbbell, power, '#8338ec', '#fff', true);
+        // key hint
+        const keys = labels.keys[side];
+        if (keys) {
+          ctx.fillStyle = 'rgba(43,33,64,0.8)';
+          ctx.beginPath();
+          ctx.roundRect(r.w - 30, r.h - 60, 24, 22, 6);
+          ctx.fill();
+          ctx.font = '15px "Lilita One", sans-serif';
+          ctx.fillStyle = '#fff';
+          ctx.textAlign = 'center';
+          ctx.fillText(keys[slot], r.w - 18, r.h - 48);
+        }
         ctx.restore();
       }
     }
   }
 }
+
+/** Small rounded badge with a Lucide icon and a number, used on cards. */
+function statPill(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  node: Parameters<typeof drawIcon>[1],
+  text: string,
+  bg: string,
+  fg: string,
+  alignRight = false,
+) {
+  ctx.save();
+  ctx.font = '22px "Lilita One", sans-serif';
+  const tw = ctx.measureText(text).width;
+  const w = 30 + tw + 8;
+  const left = alignRight ? x - w : x;
+  ctx.fillStyle = bg;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(left, y, w, 32, 12);
+  ctx.fill();
+  ctx.stroke();
+  drawIcon(ctx, node, left + 16, y + 16, 20, fg, { width: 2.6, fill: bg === '#ffd60a' ? '#fff3a3' : undefined });
+  ctx.fillStyle = fg;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, left + 29, y + 17);
+  ctx.restore();
+}
+
+/** Push power a critter adds to its lane right now (mirrors Sim.effectiveWeight). */
+export function viewPower(u: UnitView): number {
+  let w = UNIT_DEFS[u.type].weight;
+  if (u.puff) w += 3;
+  if (u.dizzy) w *= 0.5;
+  if (u.stun) w *= 0.5;
+  return w;
+}
+
+const fmtPower = (n: number) => (Math.round(n * 2) / 2).toString();

@@ -25,6 +25,11 @@ import {
   Plus,
   LogIn,
   Trophy,
+  Rows3,
+  HandGrab,
+  Swords,
+  Zap,
+  Dumbbell,
   type IconNode,
 } from 'lucide';
 import changelogMd from '../../CHANGELOG.md?raw';
@@ -186,6 +191,7 @@ export class App {
           <h2>${icon(BookOpen)} ${t('howTo')}</h2>
           <h3>${t('rulesTitle')}</h3>
           <ul>${t('rules').map((r) => `<li>${r}</li>`).join('')}</ul>
+          ${this.legendHtml()}
           <h3>${t('controlsTitle')}</h3>
           <ul>${t('controls').map((r) => `<li>${r}</li>`).join('')}</ul>
           <h3>Critters</h3>
@@ -287,6 +293,7 @@ export class App {
 
   // ---------- online ----------
   private showOnline(error = '') {
+    if (this.needsTutorial()) return this.showTutorial(() => this.showOnline(error));
     const el = h(`
       <div class="screen">
         <div class="panel" style="width:min(560px,94vw);text-align:center">
@@ -371,6 +378,7 @@ export class App {
   }
 
   private async showJoin(code: string) {
+    if (this.needsTutorial()) return this.showTutorial(() => void this.showJoin(code));
     this.closeNet();
     const net = new NetClient(code, 'guest');
     this.net = net;
@@ -409,6 +417,48 @@ export class App {
     this.showTitle();
   }
 
+  // ---------- first-match tutorial ----------
+  private legendHtml() {
+    return `<div class="legend">
+      <div><span class="pill sun">${icon(Zap)} 3</span> ${t('legendEnergy')}</div>
+      <div><span class="pill purple">${icon(Dumbbell)} 3</span> ${t('legendPower')}</div>
+    </div>`;
+  }
+
+  private needsTutorial() {
+    return !localStorage.getItem('hh.tutorialDone');
+  }
+
+  /** Three quick steps shown once, before the very first match. */
+  private showTutorial(onDone: () => void) {
+    const step = (ic: IconNode, title: string, body: string, color: string) =>
+      `<div class="tut-step"><div class="tut-icon" style="background:${color}">${icon(ic)}</div><b>${title}</b><small>${body}</small></div>`;
+    const el = h(`
+      <div class="screen">
+        <div class="panel tut" style="width:min(900px,96vw)">
+          <h2>${t('tutTitle')}</h2>
+          <div class="tut-steps">
+            ${step(Rows3, t('tut1Title'), t('tut1'), 'var(--blue)')}
+            ${step(HandGrab, t('tut2Title'), t('tut2'), 'var(--sun)')}
+            ${step(Swords, t('tut3Title'), t('tut3'), 'var(--pink)')}
+          </div>
+          ${this.legendHtml()}
+          <div class="row" style="margin-top:14px">
+            <button class="btn big sun" data-go>${icon(Play)} ${t('tutGo')}</button>
+            <button class="btn ghost" data-skip>${t('tutSkip')}</button>
+          </div>
+        </div>
+      </div>`);
+    const done = () => {
+      localStorage.setItem('hh.tutorialDone', '1');
+      this.clearUi();
+      onDone();
+    };
+    this.on(el, '[data-go]', done);
+    this.on(el, '[data-skip]', done);
+    this.show(el);
+  }
+
   // ---------- match ----------
   startMatch(mode: Mode, net?: NetClient) {
     audio.unlock();
@@ -431,6 +481,11 @@ export class App {
     if (net) net.onClose = () => this.netLost();
     audio.playMusic('battle');
     this.renderHud();
+    if (!net && this.needsTutorial()) {
+      this.game.hold = true;
+      const g = this.game;
+      this.showTutorial(() => (g.hold = false));
+    }
   }
 
   private renderHud() {
