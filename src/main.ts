@@ -1,7 +1,7 @@
 import './style.css';
 import { audio } from './audio/audio';
 import { LANES, LANE_TOP, LANE_H, WORLD_W, type Side } from './game/sim';
-import { Renderer, cardRect, HUD_H } from './render/renderer';
+import { Renderer, cardRect, HUD_H, type Ghost } from './render/renderer';
 import { App } from './ui/app';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -49,12 +49,18 @@ window.addEventListener('keydown', (e) => {
 });
 
 // ---------- touch / mouse ----------
+// Cards can be dragged straight onto a lane, or tapped to send them down the
+// currently selected lane. Tapping a lane on your half selects it.
 interface Drag {
   side: Side;
   slot: number;
   moved: boolean;
+  px: number;
+  py: number;
+  lane: number | null;
 }
 const drags = new Map<number, Drag>();
+let hover: { side: Side; slot: number } | null = null;
 
 function laneAt(y: number): number | null {
   if (y < LANE_TOP || y >= LANE_TOP + LANES * LANE_H) return null;
@@ -83,14 +89,31 @@ function cardAt(x: number, y: number): { side: Side; slot: number } | null {
   return null;
 }
 
+/** Rebuild the previews the renderer shows for dragged / hovered cards. */
+function syncGhosts() {
+  const g = app.game;
+  const ghosts: Ghost[] = [];
+  for (const d of drags.values()) {
+    const type = g.view.players[d.side].hand[d.slot];
+    if (!type) continue;
+    ghosts.push(d.moved ? { side: d.side, type, lane: d.lane, px: d.px, py: d.py } : { side: d.side, type, lane: g.cursors[d.side] });
+  }
+  if (hover && !ghosts.some((x) => x.side === hover!.side)) {
+    const type = g.view.players[hover.side].hand[hover.slot];
+    if (type) ghosts.push({ side: hover.side, type, lane: g.cursors[hover.side] });
+  }
+  renderer.ghosts = app.inMenu || g.state === 'over' ? [] : ghosts;
+}
+
 canvas.addEventListener('pointerdown', (e) => {
   if (app.inMenu) return;
   const [x, y] = renderer.toWorld(e.clientX, e.clientY);
   if (y < HUD_H) return;
   const card = cardAt(x, y);
   if (card) {
-    drags.set(e.pointerId, { ...card, moved: false });
+    drags.set(e.pointerId, { ...card, moved: false, px: x, py: y, lane: null });
     canvas.setPointerCapture(e.pointerId);
+    syncGhosts();
     return;
   }
   const lane = laneAt(y);
@@ -99,30 +122,47 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  const d = drags.get(e.pointerId);
-  if (!d) return;
   const [x, y] = renderer.toWorld(e.clientX, e.clientY);
-  if (cardAt(x, y)?.slot === d.slot) return;
-  const lane = laneAt(y);
-  if (lane !== null) {
-    d.moved = true;
-    app.game.selectLane(d.side, lane);
+  const d = drags.get(e.pointerId);
+  if (!d) {
+    if (e.pointerType === 'mouse' && !app.inMenu) {
+      hover = cardAt(x, y);
+      canvas.style.cursor = hover ? 'grab' : laneAt(y) !== null ? 'pointer' : 'default';
+      syncGhosts();
+    }
+    return;
   }
+  d.px = x;
+  d.py = y;
+  const overCard = cardAt(x, y);
+  if (!d.moved && overCard?.slot === d.slot && overCard.side === d.side) return;
+  d.moved = true;
+  d.lane = overCard ? null : laneAt(y);
+  if (d.lane !== null) app.game.selectLane(d.side, d.lane);
+  canvas.style.cursor = 'grabbing';
+  syncGhosts();
 });
 
 const endDrag = (e: PointerEvent, cancel: boolean) => {
   const d = drags.get(e.pointerId);
   if (!d) return;
   drags.delete(e.pointerId);
-  if (cancel) return;
-  const [x, y] = renderer.toWorld(e.clientX, e.clientY);
-  const over = cardAt(x, y);
-  const lane = laneAt(y);
-  if (over && over.side === d.side && over.slot === d.slot) app.game.playCard(d.side, d.slot);
-  else if (d.moved && lane !== null && !over) app.game.playCard(d.side, d.slot, lane);
+  canvas.style.cursor = '';
+  if (!cancel) {
+    const [x, y] = renderer.toWorld(e.clientX, e.clientY);
+    const over = cardAt(x, y);
+    const lane = laneAt(y);
+    if (!d.moved && over && over.side === d.side && over.slot === d.slot) app.game.playCard(d.side, d.slot);
+    else if (d.moved && lane !== null && !over) app.game.playCard(d.side, d.slot, lane);
+  }
+  syncGhosts();
 };
 canvas.addEventListener('pointerup', (e) => endDrag(e, false));
 canvas.addEventListener('pointercancel', (e) => endDrag(e, true));
+canvas.addEventListener('pointerleave', () => {
+  hover = null;
+  syncGhosts();
+});
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // Pause automatically when the tab is hidden (local games only).
@@ -136,6 +176,7 @@ function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   app.game.update(dt);
+  syncGhosts();
   app.game.draw();
   requestAnimationFrame(frame);
 }

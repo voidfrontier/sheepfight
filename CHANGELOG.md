@@ -12,6 +12,23 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Drag a critter card straight onto any lane. A see-through critter follows your finger and waits at the lane's gate.
+  - id: Seret kartu hewan langsung ke jalur mana saja. Bayangan hewan mengikuti jarimu dan menunggu di gerbang jalur.
+- Quick 3-step tutorial before your first match: pick a lane, pick a critter, push! You can skip it, and it only shows once.
+  - id: Tutorial singkat 3 langkah sebelum pertandingan pertama: pilih jalur, pilih hewan, dorong! Bisa dilewati dan hanya muncul sekali.
+- In your first match, an animated hand shows how to drag a critter onto a lane until you send one.
+  - id: Di pertandingan pertama, tangan animasi menunjukkan cara menyeret hewan ke jalur sampai kamu mengirim satu.
+
+- Every lane shows both sides' total push power in the middle, with an arrow for who is winning. While you drag or hover a card, it previews the new total.
+  - id: Setiap jalur menampilkan total kekuatan dorong kedua pihak di tengah, dengan panah penanda siapa yang unggul. Saat kamu menyeret atau menyorot kartu, total barunya ikut ditampilkan.
+
+### Changed
+- Cards now clearly separate energy cost (yellow lightning) from push power (purple dumbbell). The tutorial and How to play explain both.
+  - id: Kartu sekarang jelas membedakan biaya energi (petir kuning) dan kekuatan dorong (dumbel ungu). Tutorial dan Cara main menjelaskan keduanya.
+- The active lane is much easier to spot: it glows, blinks, has marching arrows and a ring at its gate.
+  - id: Jalur aktif jauh lebih mudah terlihat: menyala, berkedip, ada panah berjalan, dan cincin di gerbangnya.
+
 ## [0.1.1] - 2026-12-07
 
 ### Added
