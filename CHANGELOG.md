@@ -4,8 +4,19 @@ All notable changes to Herd Havoc are listed here. The newest release is at the 
 This file also feeds the in-game **What's New** screen: every bullet can carry an
 Indonesian translation on an indented `- id:` line right below it.
 
+Write new notes under **Unreleased**. The *Release* workflow (Actions tab) moves
+them under the new version number, tags it and deploys.
+
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+- One-click Release workflow: pick major, minor or patch and it bumps the version, tags it and deploys.
+  - id: Workflow Release sekali klik: pilih major, minor, atau patch, lalu versi otomatis naik, diberi tag, dan di-deploy.
+- The game version is now shown in the corner of the screen.
+  - id: Versi game sekarang tampil di pojok layar.
 
 ## [0.1.0] - 2026-12-07
 

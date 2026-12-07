@@ -139,3 +139,7 @@ input.code-in { font-family: var(--display); font-size: 40px; letter-spacing: 10
 @keyframes tilt { 0%, 30% { transform: rotate(0) } 60%, 100% { transform: rotate(-90deg) } }
 @media (orientation: portrait) and (hover: none) { body:not(.portrait-ok) .rotate-hint { display: flex; } }
 .results .big-title svg { width: .75em; height: .75em; vertical-align: -0.04em; stroke-width: 2.6; color: var(--ink); fill: var(--sun); }
+
+#version { position: fixed; right: max(8px, env(safe-area-inset-right)); bottom: max(6px, env(safe-area-inset-bottom)); z-index: 5;
+  font-family: var(--display); font-size: 13px; letter-spacing: .5px; color: #fff; background: rgba(43,33,64,.55);
+  padding: 2px 8px; border-radius: 8px; pointer-events: none; }

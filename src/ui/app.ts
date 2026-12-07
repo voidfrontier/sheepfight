@@ -70,6 +70,7 @@ export class App {
   constructor(private r: Renderer) {
     this.game = new Game(r, { mode: 'demo' });
     document.documentElement.lang = getLang();
+    document.getElementById('version')!.textContent = `v${VERSION}`;
     document.body.insertAdjacentHTML('beforeend', `<div class="rotate-hint">${icon(Smartphone)}<div>${t('rotate')}</div><button class="btn sun" data-ok>${icon(Play)} ${t('play')}</button></div>`);
     document.querySelector('.rotate-hint [data-ok]')!.addEventListener('click', () => document.body.classList.add('portrait-ok'));
     const params = new URLSearchParams(location.search);
@@ -131,7 +132,6 @@ export class App {
           <button class="btn purple" data-new>${icon(Sparkles)} ${t('whatsNew')}${isNew ? `<span class="badge">${t('newBadge')}</span>` : ''}</button>
           <button class="btn ghost" data-settings>${icon(Settings)} ${t('settings')}</button>
         </div>
-        <p class="muted" style="color:#fff">v${VERSION}</p>
       </div>`);
     this.on(el, '[data-bot]', () => this.showBotLevels());
     this.on(el, '[data-local]', () => this.startMatch('local'));
