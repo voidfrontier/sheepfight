@@ -12,6 +12,10 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Pop-ups like What's New and How to play now have a close button pinned to the top-right corner, so no more scrolling to the bottom. You can also close them with Esc or by tapping outside.
+  - id: Pop-up seperti Yang Baru dan Cara main sekarang punya tombol tutup yang menempel di pojok kanan atas, jadi tidak perlu scroll ke bawah lagi. Bisa juga ditutup dengan Esc atau mengetuk di luar pop-up.
+
 ## [0.1.3] - 2026-12-07
 
 ### Added
