@@ -14,6 +14,7 @@ export type NetMsg =
   | { t: 's'; s: WireState; e: SimEvent[] }
   | { t: 'play'; slot: number; lane: number }
   | { t: 'rematch' }
+  | { t: 'hello'; name: string }
   | { t: 'ping'; n: number }
   | { t: 'pong'; n: number };
 

@@ -772,7 +772,10 @@ export class Renderer {
       ctx.roundRect(tagX, 16, 120, 44, 14);
       ctx.fill();
       ctx.stroke();
-      outlinedText(ctx, labels.names[side], tagX + 60, 39, 30, '#fff');
+      // shrink long nicknames to fit the tag
+      ctx.font = '30px "Lilita One", sans-serif';
+      const nameW = ctx.measureText(labels.names[side]).width;
+      outlinedText(ctx, labels.names[side], tagX + 60, 39, Math.max(14, Math.min(30, (30 * 104) / Math.max(1, nameW))), '#fff');
       // HP bar
       const hx = onLeft ? bx + 132 : bx;
       const hw = 428;

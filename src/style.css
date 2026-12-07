@@ -176,3 +176,20 @@ html.js #about { position: absolute; width: 1px; height: 1px; padding: 0; margin
 .close-x svg { width: 26px; height: 26px; stroke-width: 3; }
 .close-x:hover { transform: rotate(90deg) scale(1.08); }
 @media (max-height: 500px) { .close-x { top: -6px; right: -6px; width: 44px; height: 44px; } }
+
+/* nickname */
+.nick-chip { display: inline-flex; align-items: center; gap: 8px; margin: -4px auto 12px; padding: 6px 14px; border-radius: 999px; border: 3px solid var(--ink, #2b2140); background: rgba(255,255,255,.9); color: #2b2140; font: 800 17px Nunito, sans-serif; cursor: pointer; box-shadow: 0 4px 0 rgba(43,33,64,.25); transition: transform .12s; }
+.nick-chip:hover { transform: translateY(-2px); }
+.nick-chip b { font-family: 'Lilita One', sans-serif; font-weight: 400; letter-spacing: .5px; }
+.nick-chip svg { width: 18px; height: 18px; }
+.nick-box { padding-bottom: 6px; border-bottom: 2px dashed rgba(43,33,64,.15); }
+.nick-box h3 { display: flex; gap: 8px; align-items: center; margin: 4px 0 6px; font-size: 20px; }
+.nick-box h3 svg { width: 24px; height: 24px; }
+.nick-field { display: block; margin: 6px 0; font-weight: 800; }
+.nick-field > span { display: block; font-size: 15px; opacity: .75; margin-bottom: 4px; }
+.nick-row { display: flex; gap: 8px; }
+.nick-row input { flex: 1; min-width: 0; font: 400 22px 'Lilita One', sans-serif; padding: 6px 12px; border-radius: 14px; border: 3px solid #2b2140; background: #fff; color: #2b2140; }
+.nick-row input:focus { outline: 3px solid var(--sun, #ffc93c); }
+.nick-msg { display: block; min-height: 18px; font-size: 14px; color: #2f9e44; }
+.nick-msg.bad { color: #e03131; }
+@media (max-height: 500px) { .nick-chip { margin: 0 auto 6px; padding: 3px 10px; font-size: 14px; } }
