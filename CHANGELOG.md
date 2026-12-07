@@ -12,6 +12,8 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-07
+
 ### Added
 - One-click Release workflow: pick major, minor or patch and it bumps the version, tags it and deploys.
   - id: Workflow Release sekali klik: pilih major, minor, atau patch, lalu versi otomatis naik, diberi tag, dan di-deploy.
