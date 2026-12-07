@@ -12,6 +12,8 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-07
+
 ### Added
 - Drag a critter card straight onto any lane. A see-through critter follows your finger and waits at the lane's gate.
   - id: Seret kartu hewan langsung ke jalur mana saja. Bayangan hewan mengikuti jarimu dan menunggu di gerbang jalur.
